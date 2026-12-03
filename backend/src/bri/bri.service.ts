@@ -331,6 +331,9 @@ export class BriService {
       rawBody?: Buffer;
       timestamp?: string;
       authorization?: string;
+      partnerId?: string;
+      externalId?: string;
+      channelId?: string;
     } = {},
   ) {
     this.verifyWebhookSignature(signature, requestInfo);

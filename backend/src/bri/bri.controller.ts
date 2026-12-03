@@ -18,6 +18,28 @@ import { Roles } from 'src/auth/decorators/roles.decorator';
 import { RolesGuard } from 'src/auth/guard/roles.guard';
 import { JwtAuthGuard } from 'src/auth/guard/jwt-guard.auth';
 
+const toCamelCaseKey = (key: string): string =>
+  key.replace(/[-_\s]+(.)?/g, (_, char: string | undefined) =>
+    char ? char.toUpperCase() : '',
+  ).replace(/^[A-Z]/, (char) => char.toLowerCase());
+
+const toCamelCaseKeys = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(toCamelCaseKeys);
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nestedValue]) => [
+        toCamelCaseKey(key),
+        toCamelCaseKeys(nestedValue),
+      ]),
+    );
+  }
+
+  return value;
+};
+
 @Controller('bri')
 export class BriController {
   constructor(private readonly briService: BriService) {}
@@ -72,6 +94,9 @@ export class BriWebhookController {
     @Headers('x-signature') signature?: string,
     @Headers('x-timestamp') timestamp?: string,
     @Headers('authorization') authorization?: string,
+    @Headers('x-partner-id') partnerId?: string,
+    @Headers('x-external-id') externalId?: string,
+    @Headers('channel-id') channelId?: string,
   ) {
     console.log({
       hasRawBody: !!request.rawBody,
@@ -85,16 +110,19 @@ export class BriWebhookController {
         rawBody: request.rawBody,
         timestamp,
         authorization,
+        partnerId,
+        externalId,
+        channelId,
       });
 
       return response.status(200).json({
         responseCode: '2005200',
         responseMessage: 'Successful',
-        AdditionalInfo:
+        additionalInfo:
           body.additionalInfo &&
           typeof body.additionalInfo === 'object' &&
           !Array.isArray(body.additionalInfo)
-            ? body.additionalInfo
+            ? toCamelCaseKeys(body.additionalInfo)
             : {},
       });
     } catch (error) {
@@ -120,6 +148,15 @@ export class BriWebhookController {
         responseMessage = missingMandatoryField
           ? 'Invalid Mandatory Field'
           : 'Invalid Field Format';
+      } else if (status === 401) {
+        const isTokenError = /token|authorization|bearer/i.test(detail);
+        responseCode = isTokenError ? '4015201' : '4015200';
+        responseMessage = isTokenError
+          ? 'Access Token Invalid'
+          : 'Unauthorized. Signature';
+      } else if (status === 409) {
+        responseCode = '4095200';
+        responseMessage = 'Conflict';
       } else if (status === 500) {
         const internalError = error instanceof InternalServerErrorException;
         responseCode = internalError ? '5005201' : '5005200';
@@ -134,7 +171,7 @@ export class BriWebhookController {
       return response.status(status).json({
         responseCode,
         responseMessage,
-        AdditionalInfo: {},
+        additionalInfo: {},
       });
     }
   }
