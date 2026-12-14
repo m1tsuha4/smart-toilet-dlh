@@ -27,7 +27,15 @@ export interface AspiPaymentResponse {
 }
 
 export const aspiService = {
+  // BRI dinonaktifkan sementara, diganti DOKU
+  // generateQr: async () => {
+  //   return apiClient.post<AspiQrData>("/bri/generate-qr", {});
+  // }
   generateQr: async () => {
-    return apiClient.post<AspiQrData>("/bri/generate-qr", {});
-  }
+    return apiClient.post<AspiQrData>("/doku/generate-qr", {});
+  },
+  // Cek status ke DOKU; kalau sudah dibayar backend mengirim payment:status lewat socket
+  inquiry: async (partnerReferenceNo: string) => {
+    return apiClient.post("/doku/inquiry", { partnerReferenceNo });
+  },
 };

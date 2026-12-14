@@ -11,8 +11,13 @@ export const Route = createFileRoute("/payment")({
 
 const API_URL = import.meta.env.VITE_API_BASE_URL;
 
+// QR DOKU berlaku 15 menit (lihat doku.service), setelah itu dibuat ulang
+const QR_LIFETIME_MS = 15 * 60 * 1000;
+const STATUS_POLL_MS = 3000;
+
 function PaymentComponent() {
   const [qrSrc, setQrSrc] = useState<string | null>(null);
+  const [pendingRef, setPendingRef] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingAmount, setLoadingAmount] = useState(true);
@@ -109,6 +114,7 @@ function PaymentComponent() {
       const raw = res.data as any;
       const data = raw?.data || raw;
 
+      // BRI dan DOKU SNAP sama-sama mengembalikan qrContent
       const content = data?.qrContent;
       const partnerRef = data?.partnerReferenceNo;
 
@@ -118,6 +124,7 @@ function PaymentComponent() {
             content
           )}`
         );
+        setPendingRef(partnerRef);
         connectPaymentRealtime(partnerRef);
       } else {
         setErrorMsg("Data QRIS atau Partner Reference tidak valid.");
@@ -136,6 +143,21 @@ function PaymentComponent() {
       initQr();
     }
   }, [initQr]);
+
+  // Notifikasi QRIS DOKU belum dipasang, jadi status dicek berkala selama QR tampil
+  useEffect(() => {
+    if (!pendingRef || isSuccess) return;
+    const poll = setInterval(() => {
+      aspiService.inquiry(pendingRef).catch((err) => {
+        console.error("Gagal cek status pembayaran:", err);
+      });
+    }, STATUS_POLL_MS);
+    const refresh = setTimeout(() => initQr(), QR_LIFETIME_MS);
+    return () => {
+      clearInterval(poll);
+      clearTimeout(refresh);
+    };
+  }, [pendingRef, isSuccess, initQr]);
 
   useEffect(() => {
     return () => {
