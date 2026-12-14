@@ -9,7 +9,9 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
 import { QrisModule } from './qris/qris.module';
 import { TransactionModule } from './transaction/transaction.module';
-import { BriModule } from './bri/bri.module';
+// BRI dinonaktifkan sementara, diganti DOKU
+// import { BriModule } from './bri/bri.module';
+import { DokuModule } from './doku/doku.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GateModule } from './gate/gate.module';
 
@@ -24,7 +26,8 @@ import { GateModule } from './gate/gate.module';
     AuthModule,
     QrisModule,
     TransactionModule,
-    BriModule,
+    // BriModule,
+    DokuModule,
     DashboardModule,
     GateModule,
   ],
