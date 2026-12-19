@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { GateService } from '../gate/gate.service';
+import { parsePeriod } from '../common/utils/period.util';
 
 @Injectable()
 export class DashboardService {
   private static readonly qrAmountKey = 'QR_AMOUNT';
   private static readonly defaultQrAmount = 2000;
+  private static readonly feePerTransaction = 1100;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -32,6 +34,29 @@ export class DashboardService {
     });
 
     return Number(setting.value);
+  }
+
+  async getRevenue(startDate?: string, endDate?: string) {
+    const createdAt = parsePeriod(startDate, endDate);
+    const result = await this.prisma.transaction.aggregate({
+      where: { status: 'SUCCESS', createdAt },
+      _sum: { amount: true },
+      _count: true,
+    });
+    const grossRevenue = Number(result._sum.amount ?? 0);
+    const transactionCount = result._count;
+    const feePerTransaction = DashboardService.feePerTransaction;
+    const totalFee = transactionCount * feePerTransaction;
+
+    return {
+      startDate: createdAt.gte,
+      endDate: createdAt.lte,
+      transactionCount,
+      grossRevenue,
+      feePerTransaction,
+      totalFee,
+      netRevenue: grossRevenue - totalFee,
+    };
   }
 
   async getSummary(referenceDate = new Date()) {

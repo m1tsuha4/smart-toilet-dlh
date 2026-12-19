@@ -8,6 +8,7 @@ import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { Status } from '../../generated/prisma/enums';
 import * as XLSX from 'xlsx';
+import { parsePeriod } from '../common/utils/period.util';
 
 @Injectable()
 export class TransactionService {
@@ -17,20 +18,28 @@ export class TransactionService {
     return 'This action adds a new transaction';
   }
 
-  async findAll(page = 1, limit = 20, status?: string) {
+  async findAll(
+    page = 1,
+    limit = 20,
+    status?: string,
+    startDate?: string,
+    endDate?: string,
+  ) {
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
     const transactionStatus = this.parseStatus(status);
+    const where = {
+      createdAt: parsePeriod(startDate, endDate),
+      ...(transactionStatus && { status: transactionStatus }),
+    };
     const [data, total] = await Promise.all([
       this.prisma.transaction.findMany({
-        where: transactionStatus ? { status: transactionStatus } : undefined,
+        where,
         orderBy: { createdAt: 'desc' },
         skip: (safePage - 1) * safeLimit,
         take: safeLimit,
       }),
-      this.prisma.transaction.count({
-        where: transactionStatus ? { status: transactionStatus } : undefined,
-      }),
+      this.prisma.transaction.count({ where }),
     ]);
 
     return {
@@ -56,8 +65,9 @@ export class TransactionService {
     );
   }
 
-  async exportExcel() {
+  async exportExcel(startDate?: string, endDate?: string) {
     const transactions = await this.prisma.transaction.findMany({
+      where: { createdAt: parsePeriod(startDate, endDate) },
       orderBy: { createdAt: 'desc' },
     });
     const rows = transactions.map((transaction) => ({

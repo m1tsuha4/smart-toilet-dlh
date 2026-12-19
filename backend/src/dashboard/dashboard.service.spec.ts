@@ -8,6 +8,7 @@ describe('DashboardService', () => {
   let prisma: {
     transaction: {
       findMany: jest.Mock;
+      aggregate: jest.Mock;
     };
   };
   let gateService: { listDevices: jest.Mock };
@@ -16,6 +17,7 @@ describe('DashboardService', () => {
     prisma = {
       transaction: {
         findMany: jest.fn(),
+        aggregate: jest.fn(),
       },
     };
 
@@ -93,5 +95,43 @@ describe('DashboardService', () => {
     expect(result.gateStatus.total).toBe(2);
     expect(result.gateStatus.active).toBe(1);
     expect(result.gateStatus.inactive).toBe(1);
+  });
+
+  it('deducts 1100 per successful transaction from period revenue', async () => {
+    prisma.transaction.aggregate.mockResolvedValue({
+      _sum: { amount: 50000 },
+      _count: 25,
+    });
+
+    const result = await service.getRevenue('2026-12-01', '2026-12-31');
+
+    expect(prisma.transaction.aggregate).toHaveBeenCalledWith({
+      where: {
+        status: 'SUCCESS',
+        createdAt: {
+          gte: new Date(2026, 11, 1),
+          lte: new Date(2026, 11, 31, 23, 59, 59, 999),
+        },
+      },
+      _sum: { amount: true },
+      _count: true,
+    });
+    expect(result).toMatchObject({
+      transactionCount: 25,
+      grossRevenue: 50000,
+      totalFee: 27500,
+      netRevenue: 22500,
+    });
+  });
+
+  it('returns zero revenue for an empty period', async () => {
+    prisma.transaction.aggregate.mockResolvedValue({
+      _sum: { amount: null },
+      _count: 0,
+    });
+
+    const result = await service.getRevenue();
+
+    expect(result).toMatchObject({ grossRevenue: 0, totalFee: 0, netRevenue: 0 });
   });
 });
