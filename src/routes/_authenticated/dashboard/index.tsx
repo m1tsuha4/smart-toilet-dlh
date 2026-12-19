@@ -21,6 +21,27 @@ export const Route = createFileRoute("/_authenticated/dashboard/")({
   component: DashboardComponent,
 });
 
+type RangeMode = "daily" | "monthly" | "period";
+
+const toISODate = (d: Date) => d.toLocaleDateString("sv-SE");
+
+function resolveRange(mode: RangeMode, day: string, month: string, start: string, end: string) {
+  if (mode === "period") return { startDate: start, endDate: end };
+  if (mode === "daily") return { startDate: day, endDate: day };
+  const [y, m] = month.split("-").map(Number);
+  return { startDate: `${month}-01`, endDate: toISODate(new Date(y, m, 0)) };
+}
+
+function buildMonthOptions(now: Date) {
+  return Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return {
+      value: toISODate(d).slice(0, 7),
+      label: d.toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
+    };
+  });
+}
+
 function DashboardComponent() {
   const [summary, setSummary] = useState<DashboardSummaryData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -45,10 +66,14 @@ function DashboardComponent() {
     fetchDashboard();
   }, []);
 
-  // sv-SE formats as YYYY-MM-DD in the browser's local timezone
-  const today = new Date().toLocaleDateString("sv-SE");
-  const [startDate, setStartDate] = useState(today);
-  const [endDate, setEndDate] = useState(today);
+  const today = toISODate(new Date());
+  const [mode, setMode] = useState<RangeMode>("daily");
+  const [anchor, setAnchor] = useState(today);
+  const monthOptions = buildMonthOptions(new Date());
+  const [month, setMonth] = useState(monthOptions[0].value);
+  const [customStart, setCustomStart] = useState(today);
+  const [customEnd, setCustomEnd] = useState(today);
+  const { startDate, endDate } = resolveRange(mode, anchor, month, customStart, customEnd);
   const [revenue, setRevenue] = useState<RevenueData | null>(null);
   const [revenueLoading, setRevenueLoading] = useState(true);
   const [revenueError, setRevenueError] = useState<string | null>(null);
@@ -127,26 +152,68 @@ function DashboardComponent() {
               <h2 className="text-sm font-bold text-gray-900">Pendapatan</h2>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs text-gray-500">
-            <label className="sr-only" htmlFor="revenue-start">Tanggal mulai</label>
-            <input
-              id="revenue-start"
-              type="date"
-              value={startDate}
-              max={endDate}
-              onChange={(e) => e.target.value && setStartDate(e.target.value)}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <label className="sr-only" htmlFor="revenue-mode">Jenis periode</label>
+            <select
+              id="revenue-mode"
+              value={mode}
+              onChange={(e) => setMode(e.target.value as RangeMode)}
               className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
-            />
-            <span>s/d</span>
-            <label className="sr-only" htmlFor="revenue-end">Tanggal akhir</label>
-            <input
-              id="revenue-end"
-              type="date"
-              value={endDate}
-              min={startDate}
-              onChange={(e) => e.target.value && setEndDate(e.target.value)}
-              className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
-            />
+            >
+              <option value="daily">Harian</option>
+              <option value="monthly">Bulanan</option>
+              <option value="period">Periode</option>
+            </select>
+            {mode === "period" ? (
+              <>
+                <label className="sr-only" htmlFor="revenue-start">Tanggal mulai</label>
+                <input
+                  id="revenue-start"
+                  type="date"
+                  value={customStart}
+                  max={customEnd}
+                  onChange={(e) => e.target.value && setCustomStart(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                />
+                <span>s/d</span>
+                <label className="sr-only" htmlFor="revenue-end">Tanggal akhir</label>
+                <input
+                  id="revenue-end"
+                  type="date"
+                  value={customEnd}
+                  min={customStart}
+                  onChange={(e) => e.target.value && setCustomEnd(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                />
+              </>
+            ) : mode === "monthly" ? (
+              <>
+                <label className="sr-only" htmlFor="revenue-month">Bulan</label>
+                <select
+                  id="revenue-month"
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                >
+                  {monthOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <>
+                <label className="sr-only" htmlFor="revenue-anchor">Tanggal</label>
+                <input
+                  id="revenue-anchor"
+                  type="date"
+                  value={anchor}
+                  onChange={(e) => e.target.value && setAnchor(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                />
+              </>
+            )}
           </div>
         </div>
 
