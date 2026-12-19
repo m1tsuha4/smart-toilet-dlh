@@ -31,6 +31,16 @@ export interface DashboardSummaryData {
   totalGateCount: number;
 }
 
+export interface RevenueData {
+  startDate: string;
+  endDate: string;
+  transactionCount: number;
+  grossRevenue: number;
+  feePerTransaction: number;
+  totalFee: number;
+  netRevenue: number;
+}
+
 export interface DashboardSummaryResponse {
   success: boolean;
   message: string;
@@ -68,6 +78,12 @@ export interface SettingsAmountData {
 export const dashboardService = {
   getSummary: async () => {
     return apiClient.get<DashboardSummaryResponse>("/dashboard/summary");
+  },
+
+  getRevenue: async (startDate: string, endDate: string) => {
+    return apiClient.get<RevenueData>(
+      `/dashboard/revenue?startDate=${startDate}&endDate=${endDate}`
+    );
   },
 
   getGates: async () => {
