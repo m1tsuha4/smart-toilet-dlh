@@ -14,11 +14,33 @@ import {
 import {
   dashboardService,
   type DashboardSummaryData,
+  type RevenueData,
 } from "@/services/dashboard.service";
 import { formatDateIndo } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/dashboard/")({
   component: DashboardComponent,
 });
+
+type RangeMode = "daily" | "monthly" | "period";
+
+const toISODate = (d: Date) => d.toLocaleDateString("sv-SE");
+
+function resolveRange(mode: RangeMode, day: string, month: string, start: string, end: string) {
+  if (mode === "period") return { startDate: start, endDate: end };
+  if (mode === "daily") return { startDate: day, endDate: day };
+  const [y, m] = month.split("-").map(Number);
+  return { startDate: `${month}-01`, endDate: toISODate(new Date(y, m, 0)) };
+}
+
+function buildMonthOptions(now: Date) {
+  return Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return {
+      value: toISODate(d).slice(0, 7),
+      label: d.toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
+    };
+  });
+}
 
 function DashboardComponent() {
   const [summary, setSummary] = useState<DashboardSummaryData | null>(null);
@@ -43,6 +65,39 @@ function DashboardComponent() {
 
     fetchDashboard();
   }, []);
+
+  const today = toISODate(new Date());
+  const [mode, setMode] = useState<RangeMode>("daily");
+  const [anchor, setAnchor] = useState(today);
+  const monthOptions = buildMonthOptions(new Date());
+  const [month, setMonth] = useState(monthOptions[0].value);
+  const [customStart, setCustomStart] = useState(today);
+  const [customEnd, setCustomEnd] = useState(today);
+  const { startDate, endDate } = resolveRange(mode, anchor, month, customStart, customEnd);
+  const [revenue, setRevenue] = useState<RevenueData | null>(null);
+  const [revenueLoading, setRevenueLoading] = useState(true);
+  const [revenueError, setRevenueError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // ignore responses of an older period if the user changes dates quickly
+    let active = true;
+    setRevenueLoading(true);
+    setRevenueError(null);
+    dashboardService
+      .getRevenue(startDate, endDate)
+      .then((res) => {
+        if (active) setRevenue(res.data);
+      })
+      .catch((err: Error) => {
+        if (active) setRevenueError(err.message || "Gagal memuat pendapatan.");
+      })
+      .finally(() => {
+        if (active) setRevenueLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [startDate, endDate]);
 
   if (loading) {
     return (
@@ -87,24 +142,124 @@ function DashboardComponent() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500">
-              Pendapatan Hari Ini
-            </span>
+      <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+        <div className="flex flex-col gap-3 border-b border-gray-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
             <div className="rounded-xl bg-blue-50 p-2 text-[#1D408C]">
               <DollarSign className="h-5 w-5" />
             </div>
+            <div>
+              <h2 className="text-sm font-bold text-gray-900">Pendapatan</h2>
+            </div>
           </div>
-          <p className="mt-3 text-2xl font-bold text-gray-900">
-            {formatRupiah(summary?.todayRevenue)}
-          </p>
-          <span className="text-[11px] text-gray-400">
-            Bulan ini: {formatRupiah(summary?.monthRevenue)}
-          </span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+            <label className="sr-only" htmlFor="revenue-mode">Jenis periode</label>
+            <select
+              id="revenue-mode"
+              value={mode}
+              onChange={(e) => setMode(e.target.value as RangeMode)}
+              className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+            >
+              <option value="daily">Harian</option>
+              <option value="monthly">Bulanan</option>
+              <option value="period">Periode</option>
+            </select>
+            {mode === "period" ? (
+              <>
+                <label className="sr-only" htmlFor="revenue-start">Tanggal mulai</label>
+                <input
+                  id="revenue-start"
+                  type="date"
+                  value={customStart}
+                  max={customEnd}
+                  onChange={(e) => e.target.value && setCustomStart(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                />
+                <span>s/d</span>
+                <label className="sr-only" htmlFor="revenue-end">Tanggal akhir</label>
+                <input
+                  id="revenue-end"
+                  type="date"
+                  value={customEnd}
+                  min={customStart}
+                  onChange={(e) => e.target.value && setCustomEnd(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                />
+              </>
+            ) : mode === "monthly" ? (
+              <>
+                <label className="sr-only" htmlFor="revenue-month">Bulan</label>
+                <select
+                  id="revenue-month"
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                >
+                  {monthOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <>
+                <label className="sr-only" htmlFor="revenue-anchor">Tanggal</label>
+                <input
+                  id="revenue-anchor"
+                  type="date"
+                  value={anchor}
+                  onChange={(e) => e.target.value && setAnchor(e.target.value)}
+                  className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-[#1D408C] focus:outline-none"
+                />
+              </>
+            )}
+          </div>
         </div>
 
+        {revenueLoading ? (
+          <div className="flex h-20 items-center justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-[#1D408C]" />
+          </div>
+        ) : revenueError ? (
+          <div className="flex h-20 items-center justify-center gap-2 text-xs text-rose-500">
+            <AlertCircle className="h-4 w-4" />
+            {revenueError}
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div>
+              <span className="text-xs font-medium text-gray-500">Pendapatan Kotor</span>
+              <p className="mt-1 text-lg font-bold text-gray-900">
+                {formatRupiah(revenue?.grossRevenue)}
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-medium text-gray-500">Jumlah Transaksi</span>
+              <p className="mt-1 text-lg font-bold text-gray-900">
+                {(revenue?.transactionCount ?? 0).toLocaleString("id-ID")}
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-medium text-gray-500">
+                Potongan ({(revenue?.transactionCount ?? 0).toLocaleString("id-ID")} ×{" "}
+                {formatRupiah(revenue?.feePerTransaction)})
+              </span>
+              <p className="mt-1 text-lg font-bold text-rose-600">
+                -{formatRupiah(revenue?.totalFee)}
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-medium text-gray-500">Pendapatan Bersih</span>
+              <p className="mt-1 text-2xl font-bold text-[#1D408C]">
+                {formatRupiah(revenue?.netRevenue)}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-500">
@@ -115,7 +270,7 @@ function DashboardComponent() {
             </div>
           </div>
           <p className="mt-3 text-2xl font-bold text-gray-900">
-            {summary?.totalVisitors?.toLocaleString("id-ID") || 0}
+            {revenueLoading ? "…" : (revenue?.transactionCount ?? 0).toLocaleString("id-ID")}
           </p>
           <span className="text-[11px] text-gray-400">Akses masuk terverifikasi</span>
         </div>
