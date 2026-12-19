@@ -36,23 +36,58 @@ export class TransactionController {
     enum: Object.values(Status),
     description: 'Filter transactions by local payment status',
   })
+  @ApiQuery({
+    name: 'startDate',
+    required: false,
+    example: '2026-12-01',
+    description: 'Period start (YYYY-MM-DD), defaults to today',
+  })
+  @ApiQuery({
+    name: 'endDate',
+    required: false,
+    example: '2026-12-31',
+    description: 'Period end (YYYY-MM-DD, inclusive), defaults to today',
+  })
   findAll(
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
   ) {
     return this.transactionService.findAll(
       Number(page),
       Number(limit),
       status,
+      startDate,
+      endDate,
     );
   }
 
   @Get('export')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  async exportExcel(@Res() response: Response) {
-    const workbook = await this.transactionService.exportExcel();
+  @ApiQuery({
+    name: 'startDate',
+    required: false,
+    example: '2026-12-01',
+    description: 'Period start (YYYY-MM-DD), defaults to today',
+  })
+  @ApiQuery({
+    name: 'endDate',
+    required: false,
+    example: '2026-12-31',
+    description: 'Period end (YYYY-MM-DD, inclusive), defaults to today',
+  })
+  async exportExcel(
+    @Res() response: Response,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const workbook = await this.transactionService.exportExcel(
+      startDate,
+      endDate,
+    );
     response.set({
       'Content-Type':
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

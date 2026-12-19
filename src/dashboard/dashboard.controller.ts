@@ -175,6 +175,19 @@ export class DashboardController {
     return this.dashboardService.getSummary();
   }
 
+  @Get('revenue')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'SUPERADMIN', 'VENDOR')
+  @ApiBearerAuth()
+  @ApiQuery({ name: 'startDate', required: false, example: '2026-12-01', description: 'Period start (YYYY-MM-DD), defaults to today' })
+  @ApiQuery({ name: 'endDate', required: false, example: '2026-12-31', description: 'Period end (YYYY-MM-DD, inclusive), defaults to today' })
+  getRevenue(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.dashboardService.getRevenue(startDate, endDate);
+  }
+
   @Get('settings/amount')
   getQrAmount() {
     return this.dashboardService.getQrAmount();
