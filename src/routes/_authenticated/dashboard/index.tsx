@@ -203,7 +203,7 @@ function DashboardComponent() {
             </div>
           </div>
           <p className="mt-3 text-2xl font-bold text-gray-900">
-            {summary?.totalVisitors?.toLocaleString("id-ID") || 0}
+            {revenueLoading ? "…" : (revenue?.transactionCount ?? 0).toLocaleString("id-ID")}
           </p>
           <span className="text-[11px] text-gray-400">Akses masuk terverifikasi</span>
         </div>
